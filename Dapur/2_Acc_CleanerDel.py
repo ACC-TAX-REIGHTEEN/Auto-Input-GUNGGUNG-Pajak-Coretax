@@ -4,7 +4,7 @@ import configparser
 
 nama_file_input = 'ExAcc_clean_a_temp.xlsx'
 nama_file_output = 'ExAcc_clean_temp.xlsx'
-nama_file_config = 'Hapus.conf'
+nama_file_config = 'config.conf'
 
 def get_config():
     config = configparser.ConfigParser()
@@ -22,7 +22,7 @@ def get_config():
         mode = config.get('FILTER', 'mode', fallback='lengkap')
         return mode.lower().strip()
     except Exception as e:
-        print(f"-->  Gagal membaca config: {e}. Menggunakan mode default.")
+        print(f"--> Gagal membaca config: {e}. Menggunakan mode default.")
         return "lengkap"
 
 def proses_filter_data():

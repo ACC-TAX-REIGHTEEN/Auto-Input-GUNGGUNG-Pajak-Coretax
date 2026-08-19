@@ -6,7 +6,7 @@ import configparser
 
 def get_config():
     config = configparser.ConfigParser()
-    nama_conf = 'Helper.conf'
+    nama_conf = 'config.conf'
     
     if not os.path.exists(nama_conf):
         config['SETTINGS'] = {'mode': 'Match'}

@@ -2,7 +2,7 @@ import pandas as pd
 import os
 from openpyxl.utils import get_column_letter
 
-nama_file_input = 'ExAcc.xls'
+nama_file_input = 'ExAcc new.xls' if os.path.exists('ExAcc new.xls') else 'ExAcc.xls'
 nama_file_output = 'ExAcc_clean_a_temp.xlsx'
 
 ciri_bulan = ['Jan', 'Peb', 'Feb', 'Mar', 'Apr', 'Mei', 'May', 'Jun', 'Jul', 'Agu', 'Ags', 'Aug', 'Sep', 'Okt', 'Oct', 'Nov', 'Nop', 'Des', 'Dec']
@@ -19,37 +19,40 @@ def perbaiki_tanggal(date_str):
             date_str = date_str.replace(indo, eng)
     return date_str
 
-def deteksi_kolom(df_sample):
-    mapping = {}
-    
-    idx_tanggal = -1
-    
-    for col_idx in df_sample.columns:
-        sample_data = df_sample[col_idx].astype(str).values
-        match_count = 0
-        for val in sample_data[:20]:
-            if any(bulan in val for bulan in ciri_bulan):
-                match_count += 1
-        
-        if match_count >= 3:
-            idx_tanggal = col_idx
+def deteksi_kolom_header(df):
+    header_row_idx = -1
+    for idx in range(min(20, len(df))):
+        row_vals = [str(val).upper().strip() for val in df.iloc[idx].values]
+        if any('NO FAKTUR' in v or 'TGL FAKTUR' in v for v in row_vals):
+            header_row_idx = idx
             break
     
-    if idx_tanggal == -1:
-        raise ValueError("--> Kolom Tanggal tidak ditemukan! Cek apakah file memiliki nama bulan (Jan, Peb, dll).")
+    if header_row_idx == -1:
+        raise ValueError("Header judul tidak ditemukan!")
 
-    print(f"--> Kolom Tanggal ditemukan di index ke-{idx_tanggal}")
-    mapping['Tanggal'] = idx_tanggal
-    mapping['No Nota'] = idx_tanggal - 2 
-    mapping['Nama Pelanggan'] = idx_tanggal + 1
-    start_angka = idx_tanggal + 2 
-    mapping['Nilai Faktur'] = start_angka
-    mapping['DISC INV'] = start_angka + 1
-    mapping['SUB TOTAL'] = start_angka + 2
-    mapping['Jumlah Pajak'] = start_angka + 3
-    mapping['Tax Date'] = start_angka + 4
+    headers = [str(val).strip().upper() for val in df.iloc[header_row_idx].values]
     
-    return mapping
+    mapping = {}
+    for col_idx, header in enumerate(headers):
+        if 'NO FAKTUR' in header:
+            mapping['No Nota'] = col_idx
+        elif 'TGL FAKTUR' in header:
+            mapping['Tanggal'] = col_idx
+        elif 'NAMA PELANGGAN' in header:
+            mapping['Nama Pelanggan'] = col_idx
+        elif 'NILAI FAKTUR' in header:
+            mapping['Nilai Faktur'] = col_idx
+        elif 'DISC INV' in header:
+            mapping['DISC INV'] = col_idx
+        elif 'SUB TOTAL' in header:
+            mapping['SUB TOTAL'] = col_idx
+        elif 'PPN' in header:
+            mapping['Jumlah Pajak'] = col_idx
+        elif 'TAX DATE' in header:
+            mapping['Tax Date'] = col_idx
+
+    print(f"--> Header ditemukan pada baris ke-{header_row_idx + 1}")
+    return header_row_idx, mapping
 
 if os.path.exists(nama_file_input):
     try:
@@ -60,7 +63,9 @@ if os.path.exists(nama_file_input):
             
         df = df.dropna(how='all')
         
-        peta_kolom = deteksi_kolom(df)
+        header_row_idx, peta_kolom = deteksi_kolom_header(df)
+        
+        df_data = df.iloc[header_row_idx + 1:].copy()
         
         target_cols = [
             peta_kolom['No Nota'],
@@ -73,7 +78,7 @@ if os.path.exists(nama_file_input):
             peta_kolom['Tax Date']
         ]
         
-        df_bersih = df.iloc[:, target_cols].copy()
+        df_bersih = df_data.iloc[:, target_cols].copy()
         df_bersih.columns = [
             "No Nota", "Tanggal", "Nama Pelanggan", 
             "Nilai Faktur", "DISC INV", "SUB TOTAL", 
@@ -93,10 +98,12 @@ if os.path.exists(nama_file_input):
         for col in kolom_angka:
             df_bersih[col] = df_bersih[col].astype(str).str.replace(r'\.0$', '', regex=True)
             df_bersih[col] = df_bersih[col].str.replace('.', '', regex=False)
+            df_bersih[col] = df_bersih[col].str.replace(',', '.', regex=False)
             df_bersih[col] = pd.to_numeric(df_bersih[col], errors='coerce')
 
-        df_bersih["No Nota"] = pd.to_numeric(df_bersih["No Nota"], errors='coerce').fillna(0).astype(int).astype(str)
-        df_bersih = df_bersih[df_bersih["No Nota"] != '0']
+        df_bersih["No Nota"] = df_bersih["No Nota"].astype(str).str.strip()
+        df_bersih = df_bersih[~df_bersih["No Nota"].isin(['', 'nan', 'None'])]
+
         writer = pd.ExcelWriter(nama_file_output, engine='openpyxl')
         df_bersih.to_excel(writer, index=False, sheet_name='Sheet1')
         
@@ -111,7 +118,7 @@ if os.path.exists(nama_file_input):
             worksheet.column_dimensions[column_letter].width = max_length + 2
 
         writer.close()
-        print(f"--> Sukses! File '{nama_file_output}' berhasil dibuat dengan deteksi kolom otomatis.")
+        print(f"--> Sukses! File '{nama_file_output}' berhasil dibuat dengan deteksi header otomatis.")
 
     except Exception as e:
         print(f"--> Terjadi Error: {e}")
