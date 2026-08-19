@@ -22,23 +22,19 @@ REQUIRED_FILES_IN_DAPUR = [
     "4_Merged_all.py",
     "5_Processing.py",
     "6_Premov2template.py",
-    "Hapus.conf",
-    "Helper.conf",
+    "7_ValidationDataCtx.py",
+    "config.conf",
     "TEMPLATE-GUNG.xlsx"
 ]
-
-def print_step(message):
-    print(f"--> {'='*50}\n--> {message}\n--> {'='*50}")
 
 def exit_with_pause(message=None):
     if message:
         print(f"--> {message}" if not str(message).startswith("-->") else message)
-    print(f"--> {'!'*50}")
     input("--> Terjadi kesalahan. Tekan Enter untuk keluar...")
     sys.exit(1)
 
 def initial_cleanup():
-    print_step("Pembersihan Awal Folder Dapur")
+    print("--> Pembersihan Awal Folder Dapur")
     exacc_dapur = os.path.join(DAPUR_DIR, "ExAcc.xls")
     if os.path.exists(exacc_dapur):
         try:
@@ -62,7 +58,7 @@ def initial_cleanup():
     print("--> Folder Dapur bersih dan siap digunakan.")
 
 def check_requirements():
-    print_step("Memeriksa kelengkapan File dan Folder")
+    print("--> Memeriksa kelengkapan File dan Folder")
     if not os.path.exists(EXACC_SOURCE):
         exit_with_pause(f"File tidak ditemukan: {EXACC_SOURCE}")
     if not os.path.exists(DAPUR_DIR):
@@ -83,7 +79,7 @@ def check_requirements():
     print("--> Semua file dan folder lengkap.")
 
 def run_scripts():
-    print_step("Menyalin ExAcc.xls ke folder Dapur")
+    print("--> Menyalin ExAcc.xls ke folder Dapur")
     try:
         shutil.copy(EXACC_SOURCE, EXACC_DEST)
         print(f"--> {EXACC_SOURCE} disalin ke {EXACC_DEST}")
@@ -97,10 +93,11 @@ def run_scripts():
         "3_MovDt2MtchFrFetch.py",
         "4_Merged_all.py",
         "5_Processing.py",
-        "6_Premov2template.py"
+        "6_Premov2template.py",
+        "7_ValidationDataCtx.py"
     ]
 
-    print_step("Mengeksekusi Script Python di folder Dapur")
+    print("--> Mengeksekusi Script Python di folder Dapur")
     original_cwd = os.getcwd()
     os.chdir(DAPUR_DIR)
 
@@ -108,7 +105,7 @@ def run_scripts():
         for script in scripts:
             print(f"--> Menjalankan: {script}...")
             if script == "1_FetchFileSS.py":
-                print("--> *** PERHATIAN: Silakan cek layar untuk memilih Sheet ***")
+                print("--> PERHATIAN: Silakan cek layar untuk memilih Sheet")
             subprocess.run([sys.executable, script], check=True)
             print(f"--> {script} selesai.")
     except subprocess.CalledProcessError as e:
@@ -121,7 +118,7 @@ def run_scripts():
     os.chdir(original_cwd)
 
 def process_excel_template():
-    print_step("Memproses Excel dengan Xlwings")
+    print("--> Memproses Excel dengan Xlwings")
     source_data_path = os.path.join(DAPUR_DIR, "Pre_template_temp.xlsx")
     template_path = os.path.join(DAPUR_DIR, "TEMPLATE-GUNG.xlsx")
     new_template_path = os.path.join(DAPUR_DIR, "TEMPLATE-GUNG-NEW.xlsx")
@@ -178,8 +175,28 @@ def process_excel_template():
     finally:
         app.quit()
 
+def move_dapur_reports():
+    files_to_move = [
+        "Laporan_Anomali_Pajak.xlsx",
+        "Pre-moving_Valid_Only.xlsx"
+    ]
+    print("--> Memeriksa dan memindahkan file laporan dari Dapur...")
+    for filename in files_to_move:
+        src = os.path.join(DAPUR_DIR, filename)
+        dst = os.path.join(BASE_DIR, filename)
+        if os.path.exists(src):
+            try:
+                if os.path.exists(dst):
+                    os.remove(dst)
+                    print(f"--> File lama {filename} ditimpa.")
+                shutil.move(src, dst)
+                print(f"--> File {filename} berhasil dipindahkan ke folder utama.")
+            except Exception as e:
+                print(f"--> Gagal memindahkan {filename}: {e}")
+        else:
+            print(f"--> File {filename} tidak ditemukan di folder Dapur.")
+
 def finalize_and_cleanup(date_obj):
-    print_step("Finalisasi dan Pembersihan Akhir")
     filename_str = f"GUNGGUNG-{date_obj.strftime('%b').upper()}-{date_obj.strftime('%y')}.xlsx"
     source_path = os.path.join(DAPUR_DIR, "TEMPLATE-GUNG-NEW.xlsx")
     dest_path = os.path.join(BASE_DIR, filename_str)
@@ -192,6 +209,8 @@ def finalize_and_cleanup(date_obj):
         print(f"--> File hasil disimpan sebagai: {filename_str}")
     except Exception as e:
         print(f"--> Gagal memindahkan file hasil: {e}")
+
+    move_dapur_reports()
 
     print("--> Membersihkan file sementara...")
     temp_files = glob.glob(os.path.join(DAPUR_DIR, "*temp.xlsx"))
@@ -209,9 +228,7 @@ def finalize_and_cleanup(date_obj):
         except Exception:
             pass
 
-    print(f"--> {'='*50}")
     print("--> SEMUA PROSES SELESAI DENGAN SUKSES!")
-    print(f"--> {'='*50}")
     input("--> Tekan Enter untuk keluar. Pesan moral: Jangan pernah percaya kepada siapapun, bahkan jika itu dirimu sendiri. Selalu lakukan cek ulang, karena mesin juga bisa salah.")
 
 def main():
@@ -222,9 +239,7 @@ def main():
         date_result = process_excel_template()
         finalize_and_cleanup(date_result)
     except Exception as e:
-        print(f"--> {'!'*50}")
         print(f"--> Terjadi kesalahan tak terduga:\n--> {e}")
-        print(f"--> {'-'*20}")
         traceback.print_exc()
         exit_with_pause("Program berhenti mendadak.")
 
