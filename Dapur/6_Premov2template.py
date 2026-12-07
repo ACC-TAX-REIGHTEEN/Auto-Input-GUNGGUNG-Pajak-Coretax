@@ -1,5 +1,59 @@
-import pandas as pd
 import os
+import pandas as pd
+
+
+FINAL_COLUMNS = [
+    "TrxCode",
+    "BuyerName",
+    "BuyerIdOpt",
+    "BuyerIdNumber",
+    "GoodServiceOpt",
+    "SerialNo",
+    "TransactionDate",
+    "TaxBaseSellingPrice",
+    "OtherTaxBaseSellingPrice",
+    "VAT",
+    "STLG",
+    "Info",
+]
+
+COLUMN_MAPPING = {
+    "SerialNo": "No Nota",
+    "TransactionDate": "Tanggal",
+    "TaxBaseSellingPrice": "Tax Base",
+    "OtherTaxBaseSellingPrice": "OTB",
+    "VAT": "VAT",
+}
+
+DEFAULT_VALUES = {
+    "TrxCode": "Normal",
+    "BuyerName": "-",
+    "BuyerIdOpt": "NIK",
+    "BuyerIdNumber": "0000000000000000",
+    "GoodServiceOpt": "A",
+    "STLG": "0",
+    "Info": "ok",
+}
+
+
+def read_source_excel(file_path, sheet_name):
+    try:
+        return pd.read_excel(file_path, sheet_name=sheet_name, engine="calamine")
+    except (ImportError, ValueError):
+        return pd.read_excel(file_path, sheet_name=sheet_name, engine="openpyxl")
+
+
+def transform_to_template(df_source):
+    df_output = pd.DataFrame()
+
+    for target_col, source_col in COLUMN_MAPPING.items():
+        df_output[target_col] = df_source[source_col]
+
+    for col_name, default_val in DEFAULT_VALUES.items():
+        df_output[col_name] = default_val
+
+    return df_output[FINAL_COLUMNS]
+
 
 def create_pre_template():
     input_file = "Pre-moving_temp.xlsx"
@@ -12,54 +66,26 @@ def create_pre_template():
 
     print("--> Membaca file source...")
     try:
-        df_source = pd.read_excel(input_file, sheet_name=input_sheet)
+        df_source = read_source_excel(input_file, input_sheet)
     except Exception as e:
         print(f"--> Error saat membaca file: {e}")
         return
 
-    df_output = pd.DataFrame()
-
     try:
-        df_output['SerialNo'] = df_source['No Nota']         
-        df_output['TransactionDate'] = df_source['Tanggal']     
-        df_output['TaxBaseSellingPrice'] = df_source['Tax Base']
-        df_output['OtherTaxBaseSellingPrice'] = df_source['OTB']
-        df_output['VAT'] = df_source['VAT']                    
+        df_output = transform_to_template(df_source)
     except KeyError as e:
-        print(f"--> Error: Kolom {e} tidak ditemukan di file sumber. Pastikan nama header sesuai.")
+        print(
+            f"--> Error: Kolom {e} tidak ditemukan di file sumber. Pastikan nama header sesuai."
+        )
         return
 
-    row_count = len(df_output)
-    
-    df_output['TrxCode'] = "Normal"
-    df_output['BuyerName'] = "-"
-    df_output['BuyerIdOpt'] = "NIK"
-    df_output['BuyerIdNumber'] = "0000000000000000"
-    df_output['GoodServiceOpt'] = "A"
-    df_output['STLG'] = "0"
-    df_output['Info'] = "ok"
-
-    final_columns = [
-        'TrxCode',
-        'BuyerName',
-        'BuyerIdOpt',
-        'BuyerIdNumber',
-        'GoodServiceOpt',
-        'SerialNo',
-        'TransactionDate',
-        'TaxBaseSellingPrice',
-        'OtherTaxBaseSellingPrice',
-        'VAT',
-        'STLG',
-        'Info'
-    ]
-
-    df_output = df_output[final_columns]
-
     print("--> Menyimpan file output...")
-    df_output.to_excel(output_file, index=False)
-    
-    print(f"--> Berhasil! File '{output_file}' telah dibuat.")
+    try:
+        df_output.to_excel(output_file, index=False)
+        print(f"--> Berhasil! File '{output_file}' telah dibuat.")
+    except Exception as e:
+        print(f"--> Error saat menyimpan file: {e}")
+
 
 if __name__ == "__main__":
     create_pre_template()
